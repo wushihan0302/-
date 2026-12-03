@@ -1,0 +1,8 @@
+# Office 临时文件
+~$*
+
+# 系统与临时文件
+*.tmp
+Thumbs.db
+desktop.ini
+.DS_Store
