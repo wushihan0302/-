@@ -1,0 +1,189 @@
+####################################################################
+#  注册登录认证接口测试（共 18 条，Idea 里点每条请求左边的绿色箭头即可）
+#
+#  用法：
+#    1. 在 Idea 里启动 ReggieApplication（端口 8080，需先启动 MySQL）
+#    2. 先跑第 1 条登录，把返回 data 里的 token 整串（eyJ 开头）粘到 adminToken 变量
+#    3. 跑第 13 条用户登录，把返回 map 里的 token 粘到 userToken 变量
+#    4. 其余请求按编号顺序点即可
+#
+#  响应说明：
+#    管理端统一用 Result 结构：code = 200 成功，401 未登录或令牌失效，0 业务失败
+#    用户端沿用瑞吉原有的 R 结构：code = 1 成功，0 失败
+#    HTTP 状态码始终是 200，错误码放在响应体的 code 字段里
+####################################################################
+
+@host = http://localhost:8080
+
+# 登录成功后把 data.token 粘到这里
+@adminToken = 请替换成管理端token
+
+# 用户登录成功后把 map.token 粘到这里
+@userToken = 请替换成用户端token
+
+
+### 1. 管理端登录 —— 账号密码正确
+# 期望：code=200，msg=操作成功，data 里带 token 和账号信息（password 为 null）
+POST {{host}}/admin/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "123456"
+}
+
+
+### 2. 管理端登录 —— 密码错误
+# 期望：code=0，msg=账号或密码错误
+POST {{host}}/admin/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "wrong"
+}
+
+
+### 3. 管理端登录 —— 账号不存在
+# 期望：code=0，msg 同样是「账号或密码错误」
+# ★ 对比第 2 条：两条错误信息一模一样，这就是防「账号枚举」
+POST {{host}}/admin/login
+Content-Type: application/json
+
+{
+  "username": "notexist",
+  "password": "123456"
+}
+
+
+### 4. 管理端登录 —— 账号被停用
+# 期望：code=0，msg=该账号已被禁用，请联系管理员
+# 说明：密码是对的，但 status=0，卡在第三道关卡
+POST {{host}}/admin/login
+Content-Type: application/json
+
+{
+  "username": "disabled",
+  "password": "123456"
+}
+
+
+### 5. 查当前登录人 —— 带令牌
+# 期望：code=200，返回 admin 的信息，password 为 null
+GET {{host}}/admin/info
+token: {{adminToken}}
+
+
+### 6. 查当前登录人 —— 不带令牌
+# 期望：code=401，msg=登录已失效，请重新登录
+# ★ 注意：HTTP 状态码是 200，401 在响应体的 code 字段里
+GET {{host}}/admin/info
+
+
+### 7. 查当前登录人 —— 用用户端令牌冒充管理端
+# 期望：code=401
+# ★ 这就是双密钥隔离：签名用的是 user 密钥，管理端用 admin 密钥验，必然失败
+GET {{host}}/admin/info
+token: {{userToken}}
+
+
+### 8. 新增管理端账号
+# 期望：code=200，msg=账号创建成功
+POST {{host}}/admin/employee
+Content-Type: application/json
+token: {{adminToken}}
+
+{
+  "username": "wangwu",
+  "password": "123456",
+  "name": "王五",
+  "phone": "13800000002"
+}
+
+
+### 9. 再新增一次同名账号
+# 期望：code=0，msg=账号已存在，请更换
+POST {{host}}/admin/employee
+Content-Type: application/json
+token: {{adminToken}}
+
+{
+  "username": "wangwu",
+  "password": "123456",
+  "name": "王五2",
+  "phone": "13800000003"
+}
+
+
+### 10. 修改密码 —— 原密码错误
+# 期望：code=0，msg=原密码不正确
+PUT {{host}}/admin/password
+Content-Type: application/json
+token: {{adminToken}}
+
+{
+  "oldPassword": "wrong",
+  "newPassword": "654321"
+}
+
+
+### 11. 用户端发验证码
+# 期望：code=1，演示环境直接把验证码 123456 返回在 map.code 里
+POST {{host}}/user/sendCode?phone=13800001111
+
+
+### 12. 用户端发验证码 —— 手机号格式错误
+# 期望：code=0，msg=手机号格式不正确
+POST {{host}}/user/sendCode?phone=12345
+
+
+### 13. 用户端登录 —— 第一次（自动注册）
+# 期望：code=1，返回用户信息 + map 里的 token（复制到 userToken）
+POST {{host}}/user/login
+Content-Type: application/json
+
+{
+  "phone": "13800001111",
+  "code": "123456"
+}
+
+
+### 14. 用户端登录 —— 第二次（同一个手机号）
+# 期望：code=1，不再新建用户，直接登录成功
+POST {{host}}/user/login
+Content-Type: application/json
+
+{
+  "phone": "13800001111",
+  "code": "123456"
+}
+
+
+### 15. 用户端登录 —— 验证码错误
+# 期望：code=0，msg=验证码错误
+POST {{host}}/user/login
+Content-Type: application/json
+
+{
+  "phone": "13800001111",
+  "code": "000000"
+}
+
+
+### 16. 查当前用户 —— 带用户令牌
+# 期望：code=200，返回手机号和昵称
+GET {{host}}/user/info
+token: {{userToken}}
+
+
+### 17. 查当前用户 —— 用管理端令牌冒充用户端
+# 期望：code=401
+GET {{host}}/user/info
+token: {{adminToken}}
+
+
+### 18. 按编号查询账号 —— 带令牌，账号存在（作业新增接口，对应图一的结果）
+# 期望：code=200，data 中 id=1、username=admin、password=null
+# 说明：把末尾的 1 换成不存在的编号（如 999），data 会返回 null，对应图二的情况
+GET {{host}}/admin/employee/1
+token: {{adminToken}}
