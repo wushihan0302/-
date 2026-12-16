@@ -70,12 +70,43 @@ public class EmployeeController {
     }
 
     /**
-     * 根据 id 查询员工信息（管理端编辑页反查详情）
+     * 根据编号查询员工信息（作业接口：7. 根据ID查询员工信息）
+     * <p>
+     * 编号存在：code=1，data 是员工对象，password 置空后返回
+     * 编号不存在：code=1，msg 为 null，data 为 null（不报错）
      */
     @GetMapping("/{id}")
     public R<Employee> getById(@PathVariable Long id) {
         Employee employee = employeeService.getById(id);
-        return employee == null ? R.error("员工不存在") : R.success(employee);
+        if (employee != null) {
+            // 密码不能返回给前端
+            employee.setPassword(null);
+        }
+        return R.success(employee);
+    }
+
+    /**
+     * 员工列表查询（作业接口：正常2 带可选条件的列表，按姓名+状态组合查询）
+     * <p>
+     * name、status 都是可选参数，四种组合都要能查：
+     * 都不带（全员工查询）、只带 name、只带 status、name 和 status 都带
+     * 返回 code=1、data 是员工数组，password 一律置空
+     */
+    @GetMapping("/list")
+    public R<List<Employee>> list(@RequestParam(required = false) String name,
+                                  @RequestParam(required = false) Integer status) {
+        log.info("按条件查询员工列表：name={}, status={}", name, status);
+
+        LambdaQueryWrapper<Employee> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.like(StringUtils.hasText(name), Employee::getName, name);
+        queryWrapper.eq(status != null, Employee::getStatus, status);
+        queryWrapper.orderByAsc(Employee::getId);
+
+        List<Employee> list = employeeService.list(queryWrapper);
+        for (Employee employee : list) {
+            employee.setPassword(null);
+        }
+        return R.success(list);
     }
 
     /**
@@ -112,6 +143,30 @@ public class EmployeeController {
     public R<String> update(@RequestBody Employee employee) {
         employeeService.updateById(employee);
         return R.success("员工信息修改成功");
+    }
+
+    /**
+     * 批量停用员工账号（作业接口：正常3 / 异常2）
+     * <p>
+     * 请求体直接是一个 id 数组：[2] 或 [2,3]，命中的员工 status 全部改成 0
+     * 请求体是空数组或 null：返回 code=0、msg=请选择要停用的员工
+     */
+    @PutMapping("/disable")
+    public R<String> disable(@RequestBody List<Long> ids) {
+        log.info("批量停用员工：{}", ids);
+        if (ids == null || ids.isEmpty()) {
+            return R.error("请选择要停用的员工");
+        }
+
+        List<Employee> list = new ArrayList<>();
+        for (Long id : ids) {
+            Employee employee = new Employee();
+            employee.setId(id);
+            employee.setStatus(0);
+            list.add(employee);
+        }
+        employeeService.updateBatchById(list);
+        return R.success("批量停用成功");
     }
 
     /**

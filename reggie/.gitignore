@@ -31,3 +31,9 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### 本地运行 / 备份文件 ###
+*.log
+api.http.bak*
+*.err.log
+*.log.err

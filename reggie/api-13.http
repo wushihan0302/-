@@ -1,0 +1,64 @@
+####################################################################
+#  第 13 周 接口开发（二）作业 —— 员工管理接口
+#  按提交截图逐条复现：登录 → 5 条测试用例（3 正常 + 2 异常）
+#
+#  用之前先确认：
+#    1. IDEA 里已经启动 ReggieApplication（8080 端口，MySQL 已开）
+#    2. HTTP Client 右上角的「Cookie 在请求之间保留」是开启状态
+#  然后从上往下依次点绿色箭头，不要跳着点。
+#
+#  返回结构是 R：code=1 成功且 msg=null，code=0 失败且 msg 是提示文案
+####################################################################
+
+@host = http://localhost:8080
+
+@jsessionId = 请替换成登录后的JSESSIONID
+
+
+### 1. 管理员登录 (admin / 123456)
+# 期望：code=1，data 里是 admin 的信息，id=1
+POST {{host}}/employee/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "123456"
+}
+
+
+### ======= 第13周作业：5条测试用例 (3正常+2异常) =======
+# 正常1：按编号查询员工信息（编号存在）
+# 期望：code=1、msg=null，data 是一个员工对象，password 为 null
+GET {{host}}/employee/1
+
+
+### 7. 根据ID查询员工信息
+# 期望：和正常1 完全一致（同一条接口）
+GET {{host}}/employee/1
+
+
+### 正常 2 / 3 —— 带可选条件的列表，按姓名+状态组合查询
+# 期望：code=1、msg=null，data 是员工数组，password 全为 null
+# name、status 都是可选的，可以自行去掉其中一个试另外三种组合
+GET {{host}}/employee/list?name=黑马&status=1
+
+
+### 7-异常. 根据ID查询不存在的员工（编号 999）
+# 期望：code=1、msg=null，data 为 null，不返回错误提示
+GET {{host}}/employee/999
+
+### 正常 3 / 3 —— 批量停用（请求体直接是 id 数组）
+# 期望：code=1、msg=null，data="批量停用成功"
+# 这里的 id 是「李四」，停用前 status=1，跑完再点一次「正常 2 / 3」能看到 status=0
+PUT {{host}}/employee/disable
+Content-Type: application/json
+
+[1570326654541144065]
+
+
+### 异常 2 / 2 —— 批量停用传空数组
+# 期望：code=0，msg="请选择要停用的员工"，data 为 null
+PUT {{host}}/employee/disable
+Content-Type: application/json
+
+[]
