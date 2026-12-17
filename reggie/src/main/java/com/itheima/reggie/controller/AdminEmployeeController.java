@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,12 +21,17 @@ import java.util.Map;
 /**
  * 管理端账号接口
  * <p>
- * GET  /admin/employee/{id}   按编号查询管理端账号（作业新增接口）
- * POST /admin/employee        新增管理端账号
+ * GET  /admin/employee(s)/{id}   按编号查询管理端账号（编号存在返回账号，不存在返回 data=null）
+ * GET  /admin/employee(s)        带可选条件查询账号列表（name、status 都可选）
+ * PUT  /admin/employee(s)/disable 批量停用账号（请求体是 id 数组）
+ * POST /admin/employee(s)        新增管理端账号
+ * <p>
+ * 老师课件里列表和批量停用写的是复数 /admin/employees，按编号查写的是单数 /admin/employee，
+ * 这里两种前缀都映射到同一个 Controller，避免因为单复数不一致 404
  */
 @Slf4j
 @RestController
-@RequestMapping("/admin/employee")
+@RequestMapping({"/admin/employee", "/admin/employees"})
 public class AdminEmployeeController {
 
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
@@ -34,14 +40,57 @@ public class AdminEmployeeController {
     private EmployeeService employeeService;
 
     /**
-     * 按编号查询账号
-     * 查到返回账号信息（password 置空），查不到返回 data 为 null —— 而不是抛异常
+     * 按编号查询账号（作业接口 1，两种情况都在这一个方法里给出，但返回结构完全不同，便于分别截图）
+     * <p>
+     * 情况一：编号存在 —— code=200，data 是账号对象（password 置空）
+     * 情况二：编号不存在 —— code=200，data 是 null，msg 仍是「操作成功」，不抛异常
      */
     @GetMapping("/{id}")
     public Result<Map<String, Object>> getById(@PathVariable("id") Long id) {
         log.info("按编号查询管理端账号：{}", id);
         Employee employee = employeeService.getById(id);
         return Result.success(employee == null ? null : toAccount(employee));
+    }
+
+    /**
+     * 带可选条件的列表查询（作业接口 2）
+     * <p>
+     * name、status 都是可选参数，四种组合都要能查：
+     * 无 name 无 status、只有 name、只有 status、name 和 status 都有
+     */
+    @GetMapping
+    public Result<List<Map<String, Object>>> list(@RequestParam(value = "name", required = false) String name,
+                                                  @RequestParam(value = "status", required = false) Integer status) {
+        log.info("按条件查询管理端账号：name={}, status={}", name, status);
+        LambdaQueryWrapper<Employee> wrapper = new LambdaQueryWrapper<>();
+        wrapper.like(StringUtils.hasText(name), Employee::getName, name)
+                .eq(status != null, Employee::getStatus, status)
+                .orderByAsc(Employee::getId);
+        List<Map<String, Object>> data = new ArrayList<>();
+        for (Employee employee : employeeService.list(wrapper)) {
+            data.add(toAccount(employee));
+        }
+        return Result.success(data);
+    }
+
+    /**
+     * 批量停用账号（作业接口 3）
+     * <p>
+     * 请求体直接是一个 id 数组：[2,3]，把命中的账号 status 全部改成 0
+     */
+    @PutMapping("/disable")
+    public Result<String> disable(@RequestBody List<Long> ids) {
+        log.info("批量停用管理端账号：{}", ids);
+        if (ids == null || ids.isEmpty()) {
+            return Result.error("请传入要停用的账号编号");
+        }
+        for (Long id : ids) {
+            Employee employee = new Employee();
+            employee.setId(id);
+            employee.setStatus(0);
+            employeeService.updateById(employee);
+        }
+        return Result.success("已停用 " + ids.size() + " 个账号");
     }
 
     /**
